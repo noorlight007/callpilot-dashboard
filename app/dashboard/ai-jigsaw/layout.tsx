@@ -8,6 +8,9 @@ import { Topbar } from '@/components/topbar';
 import { apiRequest } from '@/services/jigsaw-service';
 import { cookieUtils } from '@/services/auth-service';
 import './jigsaw.css';
+import './jigsaw-overview.css';
+import './jigsaw-setup.css';
+import './jigsaw-navigation.css';
 
 export default function JigsawLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();

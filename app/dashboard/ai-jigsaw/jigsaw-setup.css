@@ -1,0 +1,114 @@
+.jigsaw-setup {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 36px 40px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  color: #0b0d12;
+}
+.jigsaw-setup-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+}
+.jigsaw-setup-heading h1 {
+  margin: 0 0 6px;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  line-height: 1.25;
+}
+.jigsaw-setup-heading p {
+  margin: 0;
+  color: #5b6475;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.jigsaw-setup-back {
+  color: #1a56f0;
+  font-size: .875rem;
+  font-weight: 600;
+  padding: 8px 0;
+}
+.jigsaw-setup-grid {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+.jigsaw-setup-step {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+  background: #fff;
+  border: 1px solid #e7eaf0;
+  border-radius: 12px;
+  min-width: 0;
+}
+.jigsaw-setup-number {
+  color: #1a56f0;
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .04em;
+}
+.jigsaw-setup-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-grow: 1;
+}
+.jigsaw-setup-copy h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  line-height: 1.35;
+}
+.jigsaw-setup-copy p {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: #5b6475;
+}
+.jigsaw-setup-action {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  background: #1a56f0;
+  color: #fff;
+  text-decoration: none;
+}
+.jigsaw-setup-action:hover {
+  background: #0f3fc0;
+  color: #fff;
+}
+.jigsaw-setup-back:hover { color: #0f3fc0; }
+.jigsaw-setup-action:focus-visible,
+.jigsaw-setup-back:focus-visible {
+  outline: 3px solid #1a56f0;
+  outline-offset: 4px;
+}
+.jigsaw-setup-note {
+  margin: 0;
+  font-size: .875rem;
+  line-height: 1.5;
+  color: #5b6475;
+}
+@media (max-width: 640px) {
+  .jigsaw-setup { padding: 24px 16px 40px; }
+  .jigsaw-setup-heading h1 { font-size: 1.5rem; }
+  .jigsaw-setup-step { padding: 20px; }
+}

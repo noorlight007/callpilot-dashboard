@@ -1,0 +1,22 @@
+.jigsaw-presentation-page { max-width: 1280px; padding: 0; }
+.jigsaw-presentation-page > .jigsaw-breadcrumb { padding: 28px 40px 0; margin: 0; }
+.jigsaw-presentation-page > .jigsaw-footer-note { padding: 0 40px 24px; margin: 0; }
+.jigsaw-presentation-page > .jigsaw-screen-enter > .jigsaw-empty,
+.jigsaw-presentation-page > .jigsaw-screen-enter > .jigsaw-notice { margin: 28px 40px; }
+.jigsaw-presentation-page .jigsaw-overview { padding: 28px 40px 56px; }
+.jigsaw-metric-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.jigsaw-metric-pair .jigsaw-stat-label { font-size: .875rem; }
+.jigsaw-metric-refresh { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 8px; font-size: .875rem; color: #b42318; }
+.jigsaw-metric-refresh button { display: inline-flex; align-items: center; gap: 6px; }
+.jigsaw-connection-copy, .jigsaw-connection-steps { margin: 0; font-size: 1rem; line-height: 1.7; color: #475467; }
+.jigsaw-connection-steps { padding-left: 24px; }
+.jigsaw-connection-steps li + li { margin-top: 10px; }
+@media (max-width: 640px) {
+  .jigsaw-presentation-page { padding: 0; }
+  .jigsaw-presentation-page .jigsaw-overview { padding: 24px 16px 40px; }
+  .jigsaw-presentation-page > .jigsaw-breadcrumb { padding: 20px 16px 0; }
+  .jigsaw-presentation-page > .jigsaw-footer-note { padding: 0 16px 24px; }
+  .jigsaw-presentation-page > .jigsaw-screen-enter > .jigsaw-empty,
+  .jigsaw-presentation-page > .jigsaw-screen-enter > .jigsaw-notice { margin: 24px 16px; }
+  .jigsaw-metric-pair { grid-template-columns: 1fr; }
+}
