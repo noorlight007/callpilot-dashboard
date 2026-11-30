@@ -30,7 +30,7 @@ export function salesSettingsPayload(draft: JsonRecord) {
   if (!Number.isSafeInteger(followup) || followup < 1 || followup > 90) throw new Error('Follow-up delay must be between 1 and 90 days.');
   const sender = String(draft.sending_mailbox || '').trim(), consultant = String(draft.consultant_email || '').trim();
   if (sender && consultant && sender.toLowerCase() === consultant.toLowerCase()) throw new Error('Choose a separate sales sending mailbox. Replies go to the consultant mailbox.');
-  const allowed = ['enabled', 'email_mode', 'domain_verified', 'industry', 'industry_label', 'pitch_facts', 'information_email', 'source_sync_enabled', 'ai_calls_enabled', 'triggers'];
+  const allowed = ['enabled', 'email_mode', 'domain_verified', 'industry', 'industry_label', 'pitch_facts', 'information_email', 'source_sync_enabled', 'ai_calls_enabled', 'triggers', 'company_name', 'company_email', 'company_phone', 'company_website', 'sender_name', 'information_subject', 'opportunity_fields'];
   return { ...Object.fromEntries(allowed.filter(key => draft[key] !== undefined).map(key => [key, draft[key]])), daily_cap: cap, followup_days: followup, sending_mailbox: sender, consultant_email: consultant };
 }
 

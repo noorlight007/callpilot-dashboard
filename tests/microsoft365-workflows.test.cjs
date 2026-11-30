@@ -39,7 +39,39 @@ test('go-live time is sent with timezone while untouched blank time is omitted',
 test('mailbox/domain input normalizes and deduplicates values', () => { assert.deepEqual(Array.from(emailList('Example.test; example.test\nSECOND.test')), ['example.test', 'second.test']); });
 const html = automation => renderToStaticMarkup(React.createElement(ImportedEmail, { email: { uid: 'email1', subject: 'Test', sender: 'candidate@example.test', mailbox: 'staff@example.test', body: '<script>untrusted()</script>', match_state: 'unknown', automation }, onMatched() {} }));
 test('email shows document issues and escapes untrusted body text', () => { const result = html({ status: 'completed', issues: ['Printed holder name mismatch'], outcome: 'Saved with review needed' }); assert.match(result, /Printed holder name mismatch/); assert.match(result, /&lt;script&gt;/); assert.doesNotMatch(result, /<script>/); });
-test('completed and uncertain workflows do not offer a new record assignment', () => { assert.doesNotMatch(html({ status: 'completed' }), /Link record and resume/); assert.doesNotMatch(html({ status: 'needs_review' }), /Link record and resume/); assert.match(html({ status: 'needs_match' }), /Link record and resume/); });
+test('emails never request record selection, including legacy unmatched workflows', () => {
+  for (const status of ['completed', 'needs_review', 'needs_match', 'queued', 'failed', 'processing']) {
+    const result = html({ uid: 'run1', status });
+    assert.doesNotMatch(result, /<select|Search records|Link record and resume|Choose the correct ATS record/);
+    if (status === 'needs_match') assert.match(result, /Retry automatic matching/);
+    else assert.doesNotMatch(result, /Retry automatic matching/);
+  }
+});
+test('an imported message with no automation does not falsely claim to be matched or updating records', () => {
+  const result = html(undefined);
+  assert.match(result, /Imported/);
+  assert.match(result, /No automatic workflow has been queued/);
+  assert.doesNotMatch(result, /Matched automatically|Retry automatic matching|Search records|<select/);
+});
+test('a completed legacy workflow without a match is not presented as still processing', () => {
+  const result = html({ uid: 'run1', status: 'completed' });
+  assert.match(result, /No linked ATS record/);
+  assert.match(result, /does not confirm a JobAdder update/);
+  assert.doesNotMatch(result, /Automatic matching pending|Retry automatic matching/);
+});
+test('all matching candidate and client records are shown without claiming a failed write succeeded', () => {
+  const result = renderToStaticMarkup(React.createElement(ImportedEmail, { email: {
+    uid: 'email2', subject: 'Client booking', match_state: 'matched',
+    matching: { mode: 'automatic', state: 'matched', record_kind: 'client', matched_count: 2, detail: 'Matched the client email to every client record.' },
+    matched_records: [{ kind: 'client', ats_id: '42', name: 'Example One' }, { kind: 'candidate', ats_id: '73', name: '<script>unsafe()</script>' }],
+    automation: { uid: 'run2', status: 'failed', outcome: 'Provider update failed. Retry its safe failed steps.' },
+  }, onMatched() {} }));
+  assert.match(result, /Matched automatically/); assert.match(result, /2 matching records/);
+  assert.match(result, /Client #42/); assert.match(result, /Candidate #73/);
+  assert.match(result, /Provider update failed/); assert.match(result, /&lt;script&gt;/);
+  assert.doesNotMatch(result, /<select|<script>|records updated|Link record and resume/);
+});
+
 
 
 test('unclear attachment content is described as a document check rather than an uncertain provider send', () => {
@@ -52,4 +84,41 @@ test('unclear attachment content is described as a document check rather than an
 test('an actual uncertain provider send retains its separate outcome warning', () => {
   assert.match(workflowReviewMessage({ content_review_required: false }), /Check the provider result/);
   assert.match(workflowReviewMessage({}), /uncertain send is not retried automatically/);
+});
+
+test('retry automatic matching queues the run without submitting a selected contact', async () => {
+  const calls = [];
+  const isolated = { exports: {} };
+  const hooks = { ...React, useState: initial => [initial, () => {}] };
+  vm.runInNewContext(ts.transpileModule(moduleSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 } }).outputText, {
+    module: isolated, exports: isolated.exports, Date, Number, Object, String, Set, Error, Array, URL, encodeURIComponent,
+    require: name => name === 'react' ? hooks : name === 'react/jsx-runtime' ? require(path.join(project, 'node_modules/react/jsx-runtime')) : name === 'next/link' ? { default: props => React.createElement('a', props, props.children) } : name === 'lucide-react' ? { Mail: () => null, Info: () => null } : name === '@/services/jigsaw-service' ? { jigsaw: async (...args) => { calls.push(args); return { queued: true }; }, results: d => d?.results || [] } : require(name),
+  });
+  let refreshed = 0;
+  const tree = isolated.exports.AutomaticRunMatch({ item: { run_uid: 'run/unsafe', contact_uid: 'must-not-be-sent' }, onMatched() { refreshed += 1; } });
+  const button = tree.props.children[1].props.children;
+  assert.equal(button.type, 'button');
+  await button.props.onClick();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], 'integrations/microsoft365/runs/run%2Funsafe/rematch/');
+  assert.equal(calls[0][1], 'POST');
+  assert.equal(Object.keys(calls[0][2]).length, 0);
+  assert.equal(refreshed, 1);
+});
+
+test('automatic activity alerts have no person picker and include every communication channel', () => {
+  const isolated = { exports: {} };
+  const source = fs.readFileSync(path.join(project, 'components/jigsaw/automatic-record-matching.tsx'), 'utf8');
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 } }).outputText, {
+    module: isolated, exports: isolated.exports,
+    require: name => name === 'react/jsx-runtime' ? require(path.join(project, 'node_modules/react/jsx-runtime')) : require(name),
+  });
+  const html = renderToStaticMarkup(React.createElement(isolated.exports.AutomaticRecordMatching, {
+    payload: { email: '<script>bad()</script>@example.test', phone: '+447911123456' },
+  }));
+  assert.match(html, /calls, WhatsApp, SMS, email and documents/);
+  assert.match(html, /Every ATS candidate and client record/);
+  assert.match(html, /No record selection is required/);
+  assert.match(html, /&lt;script&gt;/);
+  assert.doesNotMatch(html, /<select|<form|Link selected record|<script>/);
 });
