@@ -13,13 +13,11 @@ export function publicSource(value: unknown): string | undefined {
 export function cleanupSettingsPayload(draft: JsonRecord) {
   const confidence = Number(draft.auto_confidence);
   if (!Number.isFinite(confidence) || confidence < .9 || confidence > 1) throw new Error('Automatic confidence must be between 90% and 100%.');
-  const days = Number(draft.renewal_reminder_days ?? 7);
-  if (!Number.isSafeInteger(days) || days < 1 || days > 90) throw new Error('Reminder interval must be between 1 and 90 days.');
   return {
-    enabled: !!draft.enabled, nightly_enabled: !!draft.nightly_enabled, messaging_enabled: !!draft.messaging_enabled,
+    enabled: !!draft.enabled, messaging_enabled: !!draft.messaging_enabled,
     auto_confidence: confidence, opt_out_tags: Array.isArray(draft.opt_out_tags) ? draft.opt_out_tags : String(draft.opt_out_tags || '').split(',').map(x => x.trim()).filter(Boolean),
     out_of_date_tag: String(draft.out_of_date_tag || ''), renewal_template: String(draft.renewal_template || ''),
-    renewal_reminder_days: days, email_from: String(draft.email_from || ''), notice_days: [60, 30, 0],
+    renewal_reminder_days: 7, email_from: String(draft.email_from || ''), notice_days: [60, 30, 0],
   };
 }
 
