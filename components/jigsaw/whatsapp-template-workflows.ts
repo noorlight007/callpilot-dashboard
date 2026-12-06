@@ -9,6 +9,13 @@ export const WHATSAPP_TEMPLATE_WORKFLOWS = [
   { key: 'certificate_renewal', optional: true, description: 'Use for certificate expiry renewal notices and their reminder. Use {message} to carry the certificate and expiry details. Configure renewal stages in ATS → Candidate Cleanup.' },
   { key: 'shift_filled', optional: true, description: 'Use only for candidate shift-fill automation. Tells other candidates who replied that the shift has now been filled.' },
   { key: 'order_alert', optional: true, description: 'Use only when client order alerts are sent by WhatsApp or both email and WhatsApp. Notifies the consultant or configured staff number about a new held job draft.' },
+  { key: 'sales_terms', optional: true, description: 'Client sales terms signing notice. Separate from candidate KID and TOE.' },
+  { key: 'sales_credit_form', optional: true, description: 'Client credit account application link from AI Sales Agent.' },
+  { key: 'sales_rates_proposal', optional: true, description: 'Client rates proposal link from the approved rate card.' },
+  { key: 'sales_proposal_follow_up', optional: true, description: 'One follow-up on an unopened or viewed rates proposal.' },
+  { key: 'sales_requirements_check', optional: true, description: 'Follow-up on explicitly discussed staffing requirements.' },
+  { key: 'sales_paperwork_reminder', optional: true, description: 'Reminder for outstanding client terms or credit paperwork.' },
+  { key: 'sales_enquiry_received', optional: true, description: 'Acknowledgement for a genuine new client enquiry.' },
 ] as const;
 
 export function withoutGeneratedTermsTemplates(templates: JsonRecord): JsonRecord {

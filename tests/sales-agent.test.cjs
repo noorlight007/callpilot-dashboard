@@ -32,6 +32,8 @@ function load(file) {
     '@/services/jigsaw-service':elements,
     './jigsaw-section-metrics':{JigsawSectionMetrics:()=>null},
     './sales-jobadder-leads':{SalesJobAdderLeads:()=>null},
+    './sales-workflows':{SalesWorkflowWorkspace:()=>null,PaperworkFollowups:()=>null,SALES_WORKFLOW_TABS:[['paperwork','Paperwork'],['proposals','Rates Proposals'],['evidence','Evidence Library']]},
+    './sales-tender-workspace':{SalesTenderWorkspace:()=>null},
     './business-phone-link':{BusinessPhoneLink:({number,children,...props})=>React.createElement('a',{...props,href:`/dashboard/ai-jigsaw/workspace/phone?number=${encodeURIComponent(number)}`},children)},
     './sales-experience':{SalesExperience:({children})=>React.createElement('div',null,children),SalesNumber:({value,suffix=''})=>React.createElement('span',null,String(value)+suffix),useSalesFeedback:()=>({success(){},failure(){},win(){}})},
     './additions-ui':{
