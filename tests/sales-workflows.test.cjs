@@ -23,7 +23,7 @@ function load(file) {
   };
   const imports = {
     react:React, 'react/jsx-runtime':require('react/jsx-runtime'), 'next/link':{default:props=>React.createElement('a',props,props.children)},
-    'lucide-react':new Proxy({},{get:()=>()=>null}), './additions-ui':ui,
+    'lucide-react':new Proxy({},{get:()=>()=>null}), './additions-ui':ui, './sales-unipile':{SalesUnipile:()=>null},
     '@/services/jigsaw-additions-service':{sales:async()=>({}),downloadJigsawFile:async()=>{}, publicSource:value=>typeof value==='string'&&value.startsWith('https://')?value:undefined},
     '@/services/jigsaw-service':{results:data=>data?.results||[]}, '@/lib/baseUrl':{BASE_URL:'https://api.example.test/api/v1'},
   };
