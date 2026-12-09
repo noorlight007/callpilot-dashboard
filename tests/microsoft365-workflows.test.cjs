@@ -122,3 +122,24 @@ test('automatic activity alerts have no person picker and include every communic
   assert.match(html, /&lt;script&gt;/);
   assert.doesNotMatch(html, /<select|<form|Link selected record|<script>/);
 });
+
+
+test('introduced business contacts show their verified company and separate JobAdder record', () => {
+  const result = html({ status: 'completed', introduced_business_contacts: {
+    status: 'processed', company: { id: 3417745, name: 'Concept Washroom Ltd' },
+    contacts: [{ name: 'Andrew Burrows', ats_id: '777', status: 'created' }],
+  } });
+  assert.match(result, /Business contacts introduced in this email/);
+  assert.match(result, /Concept Washroom Ltd/);
+  assert.match(result, /Andrew Burrows · Created · JobAdder contact #777/);
+  assert.doesNotMatch(result, /<select|Link record and resume/);
+});
+test('introduction conflicts and unclear companies are not presented as successful creations', () => {
+  const conflict = html({ status: 'completed', introduced_business_contacts: {
+    status: 'processed', contacts: [{ name: '<script>person</script>', status: 'identity_conflict' }],
+  } });
+  assert.match(conflict, /Not changed: phone or email belongs to a different person or company/);
+  assert.match(conflict, /&lt;script&gt;/);
+  assert.doesNotMatch(conflict, /<script>| · Created/);
+  assert.match(html({ introduced_business_contacts: { status: 'sender_company_unclear', contacts: [] } }), /sender’s JobAdder company could not be confirmed/);
+});
