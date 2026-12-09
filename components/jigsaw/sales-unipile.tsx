@@ -6,12 +6,21 @@ import {sales, publicSource} from '@/services/jigsaw-additions-service';
 import {type JsonRecord} from '@/services/jigsaw-service';
 import {Panel, Field, Notice, ResourceState, Status, Refresh, date, label, useAdditionResource} from './additions-ui';
 
-export function SalesUnipile() {
-  const resource=useAdditionResource<JsonRecord>('sales/workflows/unipile/',{results:[]});
+export function SalesUnipile({onConnectionChange}:{onConnectionChange?:()=>void}={}) {
+  const [pollConnection,setPollConnection]=useState(false);
+  const resource=useAdditionResource<JsonRecord>('sales/workflows/unipile/',{results:[]},pollConnection);
   const account=useAdditionResource<JsonRecord>('sales/workflows/linkedin-account/',{});
   const [prefs,setPrefs]=useState({unipile_auto_enabled:false,unipile_api:'classic'});
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
   useEffect(()=>{if(account.data.data)setPrefs({unipile_auto_enabled:!!account.data.data.unipile_auto_enabled,unipile_api:account.data.data.unipile_api||'classic'});},[account.data]);
+  useEffect(()=>{setPollConnection(!!resource.data.connection_attempt?.poll);},[resource.data.connection_attempt?.poll]);
+  useEffect(()=>{if(typeof resource.data.connected==='boolean'){account.reload();onConnectionChange?.();}},[resource.data.connected,account.reload,onConnectionChange]);
+  useEffect(()=>{
+    const refresh=()=>{resource.reload();account.reload();};
+    const visible=()=>{if(document.visibilityState==='visible')refresh();};
+    window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',visible);
+    return()=>{window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',visible);};
+  },[resource.reload,account.reload]);
   async function run(action:string,values:JsonRecord={}) {
     if(busy)return;setBusy(true);setError('');setMessage('');
     try {
@@ -22,10 +31,14 @@ export function SalesUnipile() {
   }
   async function save(){if(busy)return;setBusy(true);setError('');try{await sales('workflows/linkedin-account/','POST',{...prefs,send_mode:'unipile'});account.reload();resource.reload();setMessage('Your automatic sending preferences were saved.');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   const plan=resource.data.plan||{};
+  const attempt=resource.data.connection_attempt;
+  const linkedName=resource.data.connected?resource.data.profile?.name||'Connected LinkedIn account':'Connect your LinkedIn account';
   return <>
     <Panel title="Automatic LinkedIn · Unipile" subtitle="Uses the existing qualified lead pool. Two InMails and up to 20 separate connection requests each UK working day." action={<Refresh onClick={()=>{resource.reload();account.reload();}}/>}>
       <div className="jigsaw-card-pad jigsaw-form">
-        <ResourceState {...resource}/><div className="jigsaw-inline"><Status value={resource.data.connected?'connected':'not_connected'}/><strong>{account.data.data?.name||'Connect your LinkedIn account'}</strong></div>
+        <ResourceState {...resource}/><div className="jigsaw-inline"><Status value={resource.data.connected?'connected':attempt?.poll?'connecting':'not_connected'}/><strong>{linkedName}</strong></div>
+        {resource.data.connected&&publicSource(resource.data.profile?.profile_url)&&<a className="jigsaw-link" href={publicSource(resource.data.profile.profile_url)} target="_blank" rel="noreferrer">View connected LinkedIn profile →</a>}
+        {attempt&&<Notice error={['failed','expired'].includes(attempt.status)}>{attempt.message}{attempt.error_code&&<p className="jigsaw-small">Connection error: {attempt.error_code}</p>}{attempt.can_retry&&<button className="jigsaw-btn" disabled={busy} onClick={()=>run('retry-connection')}>Retry Account Verification</button>}</Notice>}
         <p className="jigsaw-small">Random times between 09:00 and 17:00 UK time, at least one hour between InMails. Weekends and bank holidays in England/Wales, Scotland and Northern Ireland are excluded.</p>
         {!resource.data.provider_configured&&<Notice>Ask a business administrator to save the Unipile v1 DSN, API key and webhook secret in Workflow Setup first.</Notice>}
         <div className="jigsaw-inline"><button className="jigsaw-btn jigsaw-btn-primary" disabled={busy||!resource.data.provider_configured} onClick={()=>run('connect')}>{resource.data.connected?'Reconnect Through Unipile':'Connect Through Unipile'}</button>{resource.data.connected&&<button className="jigsaw-link" disabled={busy} onClick={()=>run('disconnect')}>Disconnect &amp; Stop Automatic Sends</button>}</div>

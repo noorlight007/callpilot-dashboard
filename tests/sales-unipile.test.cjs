@@ -47,3 +47,19 @@ test('hot connected leads show facts but never unsafe profile links',()=>{
  fixtures={'sales/workflows/unipile/':{results:[],hot_leads:[{uid:'hot',company_name:'Factory',data:{contact_name:'Kim',phone:'+447911123456',email:'kim@example.test',score:95,body:'New warehouse',profile_url:'javascript:alert(1)'}}]}};
  const html=render(SalesUnipile);assert.match(html,/No automatic message was sent/);assert.match(html,/New warehouse/);assert.match(html,/kim@example.test/);assert.doesNotMatch(html,/href="javascript:/);
 });
+test('automatic connection never displays the previous manual LinkedIn profile',()=>{
+ fixtures={'sales/workflows/unipile/':{connected:false,results:[]},'sales/workflows/linkedin-account/':{status:'connected',data:{name:'Previous Manual Person'}}};
+ const html=render(SalesUnipile);assert.doesNotMatch(html,/Previous Manual Person/);assert.match(html,/Connect your LinkedIn account/);
+});
+test('the connected name comes from the verified Unipile profile',()=>{
+ fixtures={'sales/workflows/unipile/':{connected:true,profile:{name:'Steven Peddie',profile_url:'https://www.linkedin.com/in/steven'},results:[]},'sales/workflows/linkedin-account/':{data:{name:'Previous Manual Person'}}};
+ const html=render(SalesUnipile);assert.match(html,/Steven Peddie/);assert.match(html,/View connected LinkedIn profile/);assert.doesNotMatch(html,/Previous Manual Person/);
+});
+test('pending verification explains the callback handoff and offers no live sending',()=>{
+ fixtures={'sales/workflows/unipile/':{connected:false,provider_configured:true,connection_attempt:{status:'received',poll:true,message:'CallPilot is verifying its LinkedIn profile.'},results:[]}};
+ const html=render(SalesUnipile);assert.match(html,/connecting/);assert.match(html,/verifying its LinkedIn profile/);assert.match(html,/<button[^>]*disabled=""[^>]*>Prepare \/ Top Up Today/);
+});
+test('a failed verification exposes its safe error and explicit retry',()=>{
+ fixtures={'sales/workflows/unipile/':{connected:false,connection_attempt:{status:'failed',can_retry:true,message:'Verification failed.',error_code:'errors/disconnected_account'},results:[]}};
+ const html=render(SalesUnipile);assert.match(html,/Retry Account Verification/);assert.match(html,/errors\/disconnected_account/);
+});
