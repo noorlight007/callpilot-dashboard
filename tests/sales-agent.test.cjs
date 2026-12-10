@@ -45,6 +45,7 @@ function load(file) {
       useAdditionResource:(url,initial)=>{calls.push(url); return {data:fixtures[url] ?? initial,loading:false,error:'',reload(){}};},
     },
   };
+  if(file.endsWith('sales-navigator.tsx')) imports['./sales-source-health']=load('components/jigsaw/sales-source-health.tsx');
   vm.runInNewContext(output+extras,{module,exports:module.exports,React,Date,Math,Number,String,Array,Object,Set,Error,URL,URLSearchParams,FormData,performance,encodeURIComponent,require:name=>imports[name] || (name.endsWith('.css') ? {} : require(name))});
   return module.exports;
 }
@@ -129,4 +130,33 @@ test('published tender lots, winners and dates are visible without inventing mis
 test('client page uses the full filtered total even when a response is bounded',()=>{
   reset({'sales/companies/?range=all':{count:800,results:[{uid:'company',name:'Example',status:'new_lead'}]}});
   assert.match(render(ui.testing.SalesCompanies,{pipeline:false,onSelect(){}}),/800 Total/);
+});
+
+
+test('source health separates empty success, provider errors and unverified portal coverage',()=>{
+  const health=load('components/jigsaw/sales-source-health.tsx');
+  const html=render(health.SourceStatusList,{statuses:{
+    find_a_tender:{status:'completed',imported:0,fetched:200,detail:'No notices passed the filters.'},
+    web_research:{status:'failed',code:'research_unavailable',retryable:false,providers:{openai:{code:'provider_request_failed',http_status:400,detail:'Check model/tool access.'}}},
+    council_planning:{status:'research_available_not_verified',mode:'coverage',detail:'No complete UK feed.'}
+  }});
+  assert.match(html,/0 matching records processed/);
+  assert.match(html,/200 source records checked/);
+  assert.match(html,/HTTP 400/);
+  assert.match(html,/Check model\/tool access/);
+  assert.match(html,/Research \/ manual import only/);
+  assert.match(html,/Correct access\/settings/);
+  assert.doesNotMatch(html,/Public Research And Import/);
+});
+
+test('source retries require enabled sync and remain distinct from outbound sales',()=>{
+  const health=load('components/jigsaw/sales-source-health.tsx');
+  reset({'sales/settings/':{settings:{source_sync_enabled:false,source_status:{}}}});
+  const disabled=render(health.SalesSourceHealth);
+  assert.match(disabled,/disabled=""[^>]*>Sync \/ Retry Sources/);
+  assert.match(disabled,/Enable Scheduled Prospect Source Sync/);
+  reset({'sales/settings/':{settings:{source_sync_enabled:true,source_status:{}}}});
+  const enabled=render(health.SalesSourceHealth);
+  assert.doesNotMatch(enabled,/disabled=""[^>]*>Sync \/ Retry Sources/);
+  assert.match(enabled,/coverage labels do not confirm a direct portal connection/);
 });
