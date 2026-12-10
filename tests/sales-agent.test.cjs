@@ -160,3 +160,19 @@ test('source retries require enabled sync and remain distinct from outbound sale
   assert.doesNotMatch(enabled,/disabled=""[^>]*>Sync \/ Retry Sources/);
   assert.match(enabled,/coverage labels do not confirm a direct portal connection/);
 });
+
+
+test('source health explains actual AI timeout and JobAdder skip reasons without marking them connected',()=>{
+  const health=load('components/jigsaw/sales-source-health.tsx');
+  reset({'sales/settings/':{source_code_revision:'new',settings:{source_sync_enabled:true,source_status:{
+    jobadder:{status:'completed',stored_client_contacts:3482,skipped:3482,skip_reasons:{missing_company:3482}},
+    web_research:{status:'failed',code:'research_unavailable',providers:{openai:{code:'provider_timeout',detail:'Timed out'}}}
+  }}}});
+  const html=render(health.SalesSourceHealth);
+  assert.match(html,/3482 stored client contacts/);
+  assert.match(html,/missing company: 3482/);
+  assert.match(html,/Refresh JobAdder Contacts/);
+  assert.match(html,/key was not rejected/);
+  assert.match(html,/Restart the Celery workers/);
+  assert.match(html,/Needs attention/);
+});
