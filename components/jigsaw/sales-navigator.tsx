@@ -3,6 +3,7 @@
 import {SalesSourceHealth} from './sales-source-health';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, Building2, CalendarDays, Check, FileText, Mail, Phone, Plus, X } from 'lucide-react';
 import { results, type JsonRecord } from '@/services/jigsaw-service';
@@ -19,6 +20,7 @@ const ROOT = '/dashboard/ai-jigsaw/sales';
 export const SALES_TABS = [['overview', 'Sales Dashboard'], ['jobadder-leads', 'JobAdder Leads'], ['call-list', 'Call List'], ['navigator', 'AI Sales Navigator'], ['pipeline', 'Pipeline'], ['clients', 'Clients'], ['contacts', 'Contacts'], ['calls-made', 'Calls Made'], ['follow-ups', 'Follow-Ups'], ['emails-sent', 'Emails Sent'], ['appointments', 'Appointments'], ['activity', 'All Activity'], ['opportunities', 'Bookings'], ['tenders', 'Tenders'], ['email-queue', 'Email Queue'], ['ai-calls', 'AI Sales Calls'], ['reports', 'Reports'], ['connections', 'API Connections'], ['settings', 'Settings'], ...SALES_WORKFLOW_TABS];
 const BASE = 'sales/';
 export function SalesNavigator({ section = 'overview' }: { section?: string }) {
+  const router = useRouter();
   const [selected, setSelected] = useState('');
   const features = useAdditionResource<JsonRecord>(`${BASE}features/`, {});
   const configuration = useAdditionResource<JsonRecord>(`${BASE}settings/`, {});
@@ -27,8 +29,9 @@ export function SalesNavigator({ section = 'overview' }: { section?: string }) {
   const tabs = SALES_TABS.filter(([key]) => key !== 'ai-calls' || features.data.ai_sales_calls === true);
   const active = tabs.some(([key]) => key === section) ? section : 'overview';
   return <SalesExperience section={active}><div className="jigsaw-stack jigsaw-additions">
-    <div className="sales-brand"><div className="sales-avatar" aria-hidden="true"><img src="/ai-sales/ai-avatar.png" alt="" /><span className="sales-wave">{Array.from({length: 8}, (_, i) => <i key={i} />)}</span></div><div className="sales-brand-copy"><p className="jigsaw-small">An AI sales layer connected to your existing ATS.</p><p className="jigsaw-small">Find the next opportunity, prepare the conversation and keep your master records up to date.</p></div><Link className="jigsaw-btn" href={`${ROOT}/settings`}>Sales Settings <ArrowRight size={14} /></Link></div>
-    <nav className="jigsaw-additions-tabs" aria-label="AI Sales Agent sections">{tabs.map(([key, name]) => <Link key={key} aria-current={key === active ? 'page' : undefined} className={key === active ? 'active' : ''} href={`${ROOT}/${key}`}>{key === 'opportunities' ? requirementLabel : name}</Link>)}</nav>
+    <div className="sales-brand"><div className="sales-brand-copy"><h2>AI Sales Agent</h2><p className="jigsaw-small">Find leads, connect on LinkedIn and keep your client records in JobAdder.</p></div><Link className="jigsaw-btn" href={`${ROOT}/linkedin`}>Your LinkedIn <ArrowRight size={14}/></Link></div>
+    <nav className="jigsaw-additions-tabs" aria-label="AI Sales Agent sections">{tabs.filter(([key])=>['overview','jobadder-leads','call-list','linkedin','inbox','clients','opportunities'].includes(key)).map(([key,name])=><Link key={key} aria-current={key===active?'page':undefined} className={key===active?'active':''} href={`${ROOT}/${key}`}>{key==='opportunities'?requirementLabel:name}</Link>)}</nav>
+    <label className="jigsaw-field sales-more-tools">More tools<select className="jigsaw-input" value={['overview','jobadder-leads','call-list','linkedin','inbox','clients','opportunities'].includes(active)?'':active} onChange={e=>{if(e.target.value)router.push(`${ROOT}/${e.target.value}`);}}><option value="">Choose a tool…</option>{tabs.filter(([key])=>!['overview','jobadder-leads','call-list','linkedin','inbox','clients','opportunities'].includes(key)).map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></label>
     {SALES_WORKFLOW_TABS.some(([key]) => key === active) ? <SalesWorkflowWorkspace section={active} /> : active === 'overview' ? <SalesOverview onSelect={setSelected} requirementLabel={requirementLabel} /> : active === 'jobadder-leads' ? <SalesJobAdderLeads onSelect={setSelected} /> : active === 'reports' ? <SalesReports /> : active === 'connections' ? <SalesConnections /> : active === 'call-list' ? <><SalesWorkflowWorkspace section="priority-enquiries" /><SalesCallList onSelect={setSelected} /></> : active === 'navigator' ? <SalesProspects onSelect={setSelected} /> : active === 'pipeline' || active === 'clients' ? <SalesCompanies pipeline={active === 'pipeline'} onSelect={setSelected} /> : active === 'contacts' ? <SalesContacts onSelect={setSelected} /> : ['activity','calls-made','follow-ups','emails-sent','appointments'].includes(active) ? <><SalesActivities page={active} onSelect={setSelected} />{active === 'follow-ups' && <PaperworkFollowups />}</> : active === 'opportunities' ? <SalesOpportunities onSelect={setSelected} title={requirementLabel} fieldLabels={config.opportunity_fields || {}} /> : active === 'tenders' ? <SalesTenderWorkspace /> : active === 'email-queue' ? <><SalesEmailQueue /><SuppressionForm /></> : active === 'ai-calls' ? <SalesAICalls /> : <SalesSettings />}
     {selected && <ClientDrawer uid={selected} onClose={() => setSelected('')} />}
   </div></SalesExperience>;
