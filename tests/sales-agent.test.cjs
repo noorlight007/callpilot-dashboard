@@ -26,11 +26,13 @@ function load(file) {
   const extras = file.endsWith('sales-navigator.tsx') ? '\nmodule.exports.testing={SalesOverview,SalesActivities,SalesReports,ClientDrawer,SalesEmailQueue,SalesJobAlerts,CampaignTargetForm,SalesDeliveryReview,SalesEmailEditor,TenderEvidence,SalesCompanies};' : '';
   const imports = {
     'react':React,'react/jsx-runtime':jsx,
+    'next/navigation':{useRouter:()=>({push(){},replace(){}})},
     'next/link':{default:props=>React.createElement('a',props,props.children)},
     'lucide-react':new Proxy({},{get:()=>()=>null}),
     '@/services/jigsaw-additions-service':service,
     '@/services/jigsaw-service':elements,
     './jigsaw-section-metrics':{JigsawSectionMetrics:()=>null},
+    './contact-capture':{ContactCapture:()=>React.createElement('section',null,'Contact Capture Workspace')},
     './sales-jobadder-leads':{SalesJobAdderLeads:()=>null},
     './sales-workflows':{SalesWorkflowWorkspace:()=>null,PaperworkFollowups:()=>null,SALES_WORKFLOW_TABS:[['paperwork','Paperwork'],['proposals','Rates Proposals'],['evidence','Evidence Library']]},
     './sales-tender-workspace':{SalesTenderWorkspace:()=>null},
@@ -56,10 +58,10 @@ const reset = data=>{fixtures=data;calls.length=0;};
 test('AI campaigns are hidden until enabled and connections have their own page',()=>{
   reset({'sales/features/':{ai_sales_calls:false}});
   const off=render(ui.SalesNavigator,{section:'ai-calls'});
-  assert.doesNotMatch(off,/href="\/dashboard\/ai-jigsaw\/sales\/ai-calls"/);
+  assert.doesNotMatch(off,/<option value="ai-calls">/);
   assert.match(off,/API Connections/);
   reset({'sales/features/':{ai_sales_calls:true}});
-  assert.match(render(ui.SalesNavigator),/href="\/dashboard\/ai-jigsaw\/sales\/ai-calls"/);
+  assert.match(render(ui.SalesNavigator),/<option value="ai-calls">/);
 });
 
 test('six KPI cards link to their matching scopes and dedicated activity pages',()=>{
