@@ -160,6 +160,8 @@ function lookupMarkup(data, phoneNumber = '+441316001234', callNumber = phoneNum
   const context = {
     callerLookup: { phone: phoneNumber, loading: false, error: null, data },
     phoneOfCall: call => call.number,
+    jobAdderProfiles: compile(fs.readFileSync(path.join(project, 'lib/jobadder-call-profiles.ts'), 'utf8'), { URL }).jobAdderProfiles,
+    blockedProfileUrls: [],
     safeAtsUrl: url => url?.startsWith('https://') ? url : '',
     contactRecordHref: uid => `/dashboard/ai-jigsaw/workspace/record/${encodeURIComponent(uid)}`,
     Link: ({children, ...props}) => React.createElement('a', props, children),

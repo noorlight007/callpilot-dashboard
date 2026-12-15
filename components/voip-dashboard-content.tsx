@@ -8,6 +8,7 @@ import { normalizeBusinessPhoneNumber } from "@/components/jigsaw/business-phone
 import { BASE_URL } from "@/lib/baseUrl"
 import { callFailureMessage, rtcFailureMessage } from "@/lib/voice-failures"
 import { createAuthorizedCall, fetchTelnyxToken, getVoiceRegistration, loadTelnyxSdk } from "@/lib/voip-connection"
+import { createJobAdderCallOpener, jobAdderProfiles, type JobAdderProfile } from "@/lib/jobadder-call-profiles"
 import { cookieUtils } from "@/services/auth-service"
 import { profileService } from "@/services/profile-service"
 import { useWhatsAppCalling } from "@/hooks/use-whatsapp-calling"
@@ -106,6 +107,7 @@ interface ContactLookupResponse {
     match_state: "matched" | "ambiguous" | "unknown";
     contact: Contact | null;
     matches: Contact[];
+    jobadder_profiles?: JobAdderProfile[];
 }
 
 interface CallerLookupState {
@@ -184,6 +186,15 @@ export function VoipDashboardContent({ flowUid, embedded = false, prefillNumber,
     const [held, setHeld] = useState(false)
     const [muted, setMuted] = useState(false)
     const [callerLookup, setCallerLookup] = useState<CallerLookupState | null>(null)
+    const [blockedProfileUrls, setBlockedProfileUrls] = useState<string[]>([])
+    const profileOpenerRef = useRef<ReturnType<typeof createJobAdderCallOpener> | null>(null)
+    if (!profileOpenerRef.current) profileOpenerRef.current = createJobAdderCallOpener(url => {
+        const tab = window.open('about:blank', '_blank')
+        if (!tab) return false
+        // Sever access to CallPilot before loading the external profile.
+        try { tab.opener = null; tab.location.replace(url); return true }
+        catch { tab.close(); return false }
+    })
 
     // Transfer States
     const [showTransferPanel, setShowTransferPanel] = useState(false)
@@ -511,6 +522,7 @@ export function VoipDashboardContent({ flowUid, embedded = false, prefillNumber,
             callerLookupAbortRef.current = null
         }
         setCallerLookup(null)
+        setBlockedProfileUrls([])
     }
 
     const startCallerLookup = (rawPhone: any) => {
@@ -518,6 +530,7 @@ export function VoipDashboardContent({ flowUid, embedded = false, prefillNumber,
         if (!phone || callerLookupPhoneRef.current === phone) return
 
         callerLookupPhoneRef.current = phone
+        setBlockedProfileUrls([])
         callerLookupRequestRef.current += 1
         const requestId = callerLookupRequestRef.current
 
@@ -1710,6 +1723,16 @@ export function VoipDashboardContent({ flowUid, embedded = false, prefillNumber,
     const currentCallChannel = channelOfCall(incomingCall || activeCall)
 
     useEffect(() => {
+        const call = incomingCall || activeCall
+        if (!call || callerLookup?.loading || callerLookup?.phone !== phoneOfCall(call)
+            || callerLookup?.data?.match_state !== 'matched') return
+        const profiles = jobAdderProfiles(callerLookup.data.jobadder_profiles)
+        const key = recoveredCallId(call) || callId(call) || call
+        const blocked = profileOpenerRef.current?.(key, profiles) || []
+        if (blocked.length) setBlockedProfileUrls(previous => Array.from(new Set([...previous, ...blocked.map(profile => profile.url)])))
+    }, [incomingCall, activeCall, callerLookup]);
+
+    useEffect(() => {
         onPhoneStateChange?.({ channel: isDialing ? callType : currentCallChannel, status, active: !!activeCall, incoming: !!incomingCall, dialing: isDialing,
             label: incomingCall ? matchedIncomingCaller?.name || incomingCaller || "Incoming call"
                 : activeCall ? matchedActiveCaller?.name || activeWho || "Active call" : isDialing ? "Starting call" : status });
@@ -1735,6 +1758,7 @@ export function VoipDashboardContent({ flowUid, embedded = false, prefillNumber,
         const data = callerLookup.data
         const contact = data?.match_state === "matched" ? data.contact : null
         const atsUrl = safeAtsUrl(contact?.ats_url)
+        const profiles = jobAdderProfiles(data?.jobadder_profiles)
         const company = contact?.metadata?.company_name || contact?.metadata?.company?.name
 
         return (
@@ -1771,9 +1795,12 @@ export function VoipDashboardContent({ flowUid, embedded = false, prefillNumber,
                                 {renderLookupDetail("ATS record", contact.ats_id)}
                                 {renderLookupDetail("Skills", Array.isArray(contact.skills) ? contact.skills.join(", ") : undefined)}
                             </div>
+                            {blockedProfileUrls.length > 0 && <p role="status" className="text-xs text-amber-700 dark:text-amber-400">Your browser blocked automatic JobAdder tabs. Allow pop-ups for CallPilot, or open the profiles below.</p>}
+                            {!profiles.length && (contact.ats_id || contact.ats_records?.length) && <p className="text-xs text-muted-foreground">JobAdder profile links are unavailable. Ask an owner to set the candidate and client contact profile URL formats in ATS → JobAdder workflow settings.</p>}
                             <div className="flex flex-wrap gap-3 text-xs font-medium text-primary">
                                 <Link href={contactRecordHref(contact.uid)} className="hover:underline">Open AI Jigsaw record</Link>
-                                {atsUrl && <a href={atsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">Open ATS record <ExternalLink className="w-3 h-3" /></a>}
+                                {profiles.map(profile => <a key={profile.url} href={profile.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">Open JobAdder {profile.kind === 'candidate' ? 'candidate' : 'client'} <ExternalLink className="w-3 h-3" /></a>)}
+                                {!profiles.length && atsUrl && <a href={atsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">Open ATS record <ExternalLink className="w-3 h-3" /></a>}
                             </div>
                         </div>
                     ) : <p className="text-xs text-muted-foreground">No AI Jigsaw contact matches this number.</p>}

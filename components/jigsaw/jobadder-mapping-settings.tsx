@@ -12,11 +12,13 @@ interface Mappings {
   status_ids: Record<string, number>;
   consultant_ids: Record<string, number>;
   draft_job_status_id: number | null;
+  record_url_templates?: Partial<Record<'candidate' | 'client', string>>;
 }
 interface Configuration {
   connected: boolean;
   can_manage: boolean;
   mappings: Mappings;
+  profile_url_defaults?: Partial<Record<'candidate' | 'client', string>>;
   workflows: Workflow[];
   members: Member[];
 }
@@ -32,6 +34,7 @@ interface Draft {
   statuses: Record<string, string>;
   consultants: Record<string, string>;
   draftStatus: string;
+  profileUrls: Record<'candidate' | 'client', string>;
 }
 const CATALOG_NAMES: Record<Catalog, string> = {
   candidate_statuses: 'Candidate statuses',
@@ -39,7 +42,7 @@ const CATALOG_NAMES: Record<Catalog, string> = {
   job_statuses: 'Job statuses',
   consultants: 'JobAdder consultants',
 };
-const EMPTY_DRAFT: Draft = { statuses: {}, consultants: {}, draftStatus: '' };
+const EMPTY_DRAFT: Draft = { statuses: {}, consultants: {}, draftStatus: '', profileUrls: { candidate: '', client: '' } };
 const text = (value?: number | null) => value == null ? '' : String(value);
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Unable to load these settings. Please try again.';
 const statusCatalog = (workflow: Workflow): Catalog => workflow.resource === 'candidates' ? 'candidate_statuses' : 'contact_statuses';
@@ -83,6 +86,7 @@ export function JobAdderMappingSettings() {
       statuses: Object.fromEntries(Object.entries(value.mappings.status_ids).map(([key, id]) => [key, text(id)])),
       consultants: Object.fromEntries(Object.entries(value.mappings.consultant_ids).map(([key, id]) => [key, text(id)])),
       draftStatus: text(value.mappings.draft_job_status_id),
+      profileUrls: { candidate: value.mappings.record_url_templates?.candidate || '', client: value.mappings.record_url_templates?.client || '' },
     });
     setDraftConfirmed(false);
   }, []);
@@ -132,12 +136,18 @@ export function JobAdderMappingSettings() {
   const draftChanged = !!config && draft.draftStatus !== text(config.mappings.draft_job_status_id);
   const needsDraftConfirmation = draftChanged && !!draft.draftStatus;
   if (needsDraftConfirmation && !choices('job_statuses').some((choice) => String(choice.id) === draft.draftStatus)) invalidSelection = true;
-  const dirty = !!Object.keys(changedStatuses).length || !!Object.keys(changedConsultants).length || draftChanged;
+  const changedProfileUrls: Partial<Record<'candidate' | 'client', string | null>> = {};
+  for (const kind of ['candidate', 'client'] as const) {
+    const value = draft.profileUrls[kind].trim();
+    if (config && value !== (config.mappings.record_url_templates?.[kind] || '')) changedProfileUrls[kind] = value || null;
+  }
+  const dirty = !!Object.keys(changedStatuses).length || !!Object.keys(changedConsultants).length || draftChanged || !!Object.keys(changedProfileUrls).length;
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (!config?.can_manage || !dirty || invalidSelection || (needsDraftConfirmation && !draftConfirmed)) return;
     setBusy('save'); setFailure(''); setFeedback('');
     const payload = {
+      ...(Object.keys(changedProfileUrls).length ? { record_url_templates: changedProfileUrls } : {}),
       ...(Object.keys(changedStatuses).length ? { status_ids: changedStatuses } : {}),
       ...(Object.keys(changedConsultants).length ? { consultant_ids: changedConsultants } : {}),
       ...(draftChanged ? { draft_job_status_id: draft.draftStatus ? Number(draft.draftStatus) : null } : {}),
@@ -162,6 +172,14 @@ export function JobAdderMappingSettings() {
           <hr className="jigsaw-divider" />
           <div className="jigsaw-form"><div className="jigsaw-inline"><span className="jigsaw-icon"><Users size={17} /></span><div><h3>Consultant assignments</h3><p className="jigsaw-small">Match each CallPilot consultant to the person who should receive their JobAdder callback tasks.</p></div></div>
             {config.members.length ? <div className="jigsaw-form-grid">{config.members.map((member) => <Destination key={member.id} label={`JobAdder consultant for ${member.name || member.email}`} value={draft.consultants[String(member.id)] || ''} saved={text(config.mappings.consultant_ids[String(member.id)])} choices={choices('consultants')} verified={verified('consultants')} disabled={!!busy} emptyLabel="No JobAdder consultant selected" hint={member.email} onChange={(value) => update('consultants', String(member.id), value)} />)}</div> : <p className="jigsaw-small">No active CallPilot consultants are available to map.</p>}
+          </div>
+          <hr className="jigsaw-divider" />
+          <div className="jigsaw-form">
+            <h3>Open JobAdder profiles during calls</h3>
+            <p className="jigsaw-small">Incoming and outgoing calls open the matched candidate or client in a new tab. A contact with both records opens both. Allow pop-ups for CallPilot.</p>
+            {(['candidate', 'client'] as const).map(kind => <Field key={kind} label={`${kind === 'candidate' ? 'Candidate' : 'Client contact'} profile URL format`} hint="Copy a browser profile URL from your JobAdder account and replace the record ID with {id}. Leave blank to use the connected instance default or saved contact link.">
+              <input className="jigsaw-input" aria-label={`${kind === 'candidate' ? 'Candidate' : 'Client contact'} profile URL format`} value={draft.profileUrls[kind]} disabled={!!busy} placeholder={config.profile_url_defaults?.[kind] || "HTTPS JobAdder profile URL containing {id}"} onChange={event => { const value = event.target.value; setDraft(current => ({ ...current, profileUrls: { ...current.profileUrls, [kind]: value } })); setFeedback(''); setFailure(''); }} />
+            </Field>)}
           </div>
           <hr className="jigsaw-divider" />
           <div className="jigsaw-form"><div className="jigsaw-inline"><span className="jigsaw-icon"><ShieldCheck size={17} /></span><div><h3>Client order drafts</h3><p className="jigsaw-small">Select the job status your business uses for unpublished drafts awaiting consultant review.</p></div></div>
