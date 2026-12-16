@@ -1,5 +1,7 @@
 "use client"
 
+import { PhoneMessages } from "@/components/jigsaw/message-conversations"
+import "@/app/dashboard/ai-jigsaw/jigsaw.css"
 import React, { useState, useEffect, useRef, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -84,6 +86,10 @@ interface VoicemailItem {
     read_url?: string;
 }
 
+interface TransferSession {
+    uid: string; call_uid: string; mode: 'blind' | 'consult'; status: string;
+    target: string; can_complete: boolean; can_cancel: boolean; detail: string;
+}
 interface Colleague {
     uid: string;
     name: string;
@@ -203,6 +209,50 @@ export function VoipDashboardContent({ flowUid, embedded = false, prefillNumber,
     const [transferNumber, setTransferNumber] = useState("")
     const [transferMsg, setTransferMsg] = useState("")
     const [isTransferring, setIsTransferring] = useState(false)
+
+    const [transferMode, setTransferMode] = useState<'blind' | 'consult'>('consult')
+    const [transferSession, setTransferSession] = useState<TransferSession | null>(null)
+    const [showMessages, setShowMessages] = useState(false)
+
+    const transferUid = transferSession?.uid, transferStatus = transferSession?.status
+    useEffect(() => {
+        if (!transferUid || ['completed', 'recalled', 'ended'].includes(transferStatus || '')) return
+        let disposed = false, loading = false
+        const poll = async () => {
+            if (loading) return
+            loading = true
+            try {
+                const next = await apiRequest<TransferSession>(`/voice/api/transfers/${transferUid}/`)
+                if (!disposed) { setTransferSession(next); setTransferMsg(next.detail || next.status.replaceAll('_', ' ')) }
+            } catch (error) { if (!disposed) setTransferMsg(error instanceof Error ? error.message : 'Check transfer status.') }
+            finally { loading = false }
+        }
+        const timer = window.setInterval(() => { void poll() }, 1500)
+        return () => { disposed = true; window.clearInterval(timer) }
+    }, [transferUid, transferStatus])
+
+    const [sharedCall, setSharedCall] = useState<{ uid: string; number: string } | null>(null)
+    const [endingSharedCall, setEndingSharedCall] = useState(false)
+    useEffect(() => {
+        let disposed = false, busy = false
+        const load = async () => {
+            if (busy) return
+            busy = true
+            try { const value = await apiRequest<{ call: { uid: string; number: string } | null }>('/voice/api/active/'); if (!disposed) setSharedCall(value.call) }
+            catch { /* Keep the last confirmed call on transient network loss. */ }
+            finally { busy = false }
+        }
+        void load()
+        const timer = window.setInterval(() => { void load() }, 3000)
+        return () => { disposed = true; window.clearInterval(timer) }
+    }, [])
+    const endSharedCall = async () => {
+        if (!sharedCall || endingSharedCall) return
+        setEndingSharedCall(true)
+        try { await apiRequest('/voice/api/active/', { method: 'POST', body: JSON.stringify({ call_uid: sharedCall.uid }) }); setSharedCall(null) }
+        catch (error) { setCallError(error instanceof Error ? error.message : 'Call ending was not confirmed.') }
+        finally { setEndingSharedCall(false) }
+    }
 
     // List Data
     const [callsList, setCallsList] = useState<CallItem[]>([])
@@ -1378,6 +1428,9 @@ export function VoipDashboardContent({ flowUid, embedded = false, prefillNumber,
 
     const handleHangup = () => {
         if (activeCall) {
+            void apiRequest<{ call: { uid: string } | null }>('/voice/api/active/').then(result => {
+                if (result.call) return apiRequest('/voice/api/active/', { method: 'POST', body: JSON.stringify({ call_uid: result.call.uid }) })
+            }).catch(() => { /* The SDK hangup webhook also closes the paired call. */ })
             userEndedCallsRef.current.add(callId(activeCall))
             if (typeof activeCall.hangup === "function") {
                 activeCall.hangup()
@@ -1564,18 +1617,37 @@ export function VoipDashboardContent({ flowUid, embedded = false, prefillNumber,
         setTransferMsg("Transferring…")
         setIsTransferring(true)
         try {
-            await api(cfgRef.current.transferUrl, {
-                method: "POST",
-                body: JSON.stringify(cleanBody)
+            const active = await apiRequest<{ call: { uid: string; channel?: string } | null }>('/voice/api/active/')
+            if (!active.call) throw new Error('Wait for your call to connect before transferring.')
+            if (active.call.channel === 'whatsapp') {
+                if (transferMode !== 'blind' || !cleanBody.extension_uid) throw new Error('For a WhatsApp voice call, select Blind transfer and a colleague extension.')
+                await apiRequest('/voice/api/transfer/', { method: 'POST', body: JSON.stringify(cleanBody) })
+                setTransferMsg('Colleague transfer requested. Keep this call connected until the destination answers.')
+                return
+            }
+            const next = await apiRequest<TransferSession>('/voice/api/transfers/', {
+                method: 'POST', body: JSON.stringify({ ...cleanBody, mode: transferMode, call_uid: active.call.uid, request_key: crypto.randomUUID() })
             })
+            setTransferSession(next)
             if (cleanBody.number) setTransferNumber(cleanBody.number)
-            setTransferMsg("Transferred.")
+            setTransferMsg('Calling the destination. You remain connected until the transfer completes.')
         } catch (e: any) {
             setTransferMsg(e.message || "Transfer failed")
         } finally {
             setIsTransferring(false)
         }
     }
+
+    const controlTransfer = async (action: 'complete' | 'cancel') => {
+        if (!transferSession || isTransferring) return
+        setIsTransferring(true)
+        try {
+            const next = await apiRequest<TransferSession>(`/voice/api/transfers/${transferSession.uid}/`, { method: 'POST', body: JSON.stringify({ action }) })
+            setTransferSession(next); setTransferMsg(next.detail || next.status.replaceAll('_', ' '))
+        } catch (error) { setTransferMsg(error instanceof Error ? error.message : 'Check transfer status.') }
+        finally { setIsTransferring(false) }
+    }
+    const transferPending = !!transferSession && !['completed', 'recalled', 'ended'].includes(transferSession.status)
 
     // Helper to format audio URL
     const formatAudioUrl = (url: string) => {
@@ -1811,6 +1883,7 @@ export function VoipDashboardContent({ flowUid, embedded = false, prefillNumber,
     return (
         <div className={`flex-1 bg-background text-foreground font-sans ${embedded ? "p-4 md:p-6" : "overflow-y-auto p-4 md:p-8 min-h-screen"}`}>
             <div className="w-full max-w-4xl mx-auto space-y-4">
+                {sharedCall && !activeCall && <Card><CardContent className="p-4 flex items-center justify-between gap-3"><p className="text-sm">Call in progress on another device · {sharedCall.number}</p><Button variant="destructive" size="sm" disabled={endingSharedCall} onClick={() => void endSharedCall()}>{endingSharedCall ? 'Ending…' : 'End call on all devices'}</Button></CardContent></Card>}
                 {/* The parent Jigsaw layout preserves this phone across workspace navigation. */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <Link href={JIGSAW_CONTACTS_HREF} className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"><Users className="w-4 h-4" /> AI Jigsaw contacts</Link>
@@ -2027,6 +2100,14 @@ export function VoipDashboardContent({ flowUid, embedded = false, prefillNumber,
                                             Close
                                         </button>
                                     </div>
+                                    <p className="text-xs text-muted-foreground">Unanswered transfers return to you. Keep this call connected until the destination answers.</p>
+                                    <select aria-label="Transfer type" className="h-9 rounded-md border border-input bg-background px-3 text-xs" value={transferMode} disabled={isTransferring || transferPending} onChange={event => setTransferMode(event.target.value as 'blind' | 'consult')}>
+                                        <option value="consult">Speak to colleague first (attended)</option><option value="blind">Blind transfer</option>
+                                    </select>
+                                    {transferSession && <div role="status" className="space-y-2 text-sm"><p>{transferSession.target}</p><div className="flex gap-2">
+                                        {transferSession.can_complete && <Button size="sm" disabled={isTransferring} onClick={() => void controlTransfer('complete')}>Complete transfer</Button>}
+                                        {transferSession.can_cancel && <Button size="sm" variant="secondary" disabled={isTransferring} onClick={() => void controlTransfer('cancel')}>Return to caller</Button>}
+                                    </div></div>}
                                     <div className="flex gap-2">
                                         <select
                                             id="transfer-select"
@@ -2036,7 +2117,7 @@ export function VoipDashboardContent({ flowUid, embedded = false, prefillNumber,
                                                 setSelectedColleague(e.target.value)
                                                 setTransferMsg("")
                                             }}
-                                            disabled={isTransferring}
+                                            disabled={isTransferring || transferPending}
                                         >
                                             <option value="">Choose a colleague…</option>
                                             {colleagues.map(c => (
@@ -2052,7 +2133,7 @@ export function VoipDashboardContent({ flowUid, embedded = false, prefillNumber,
                                             onClick={() => {
                                                 if (selectedColleague) doTransfer({ extension_uid: selectedColleague })
                                             }}
-                                            disabled={!selectedColleague || isTransferring}
+                                            disabled={!selectedColleague || isTransferring || transferPending}
                                         >
                                             {isTransferring ? (
                                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2073,7 +2154,7 @@ export function VoipDashboardContent({ flowUid, embedded = false, prefillNumber,
                                                 setTransferNumber(e.target.value)
                                                 setTransferMsg("")
                                             }}
-                                            disabled={isTransferring}
+                                            disabled={isTransferring || transferPending}
                                             onKeyDown={e => {
                                                 if (e.key === "Enter" && transferNumber.trim() && !isTransferring) {
                                                     doTransfer({ number: transferNumber.trim() })
@@ -2088,7 +2169,7 @@ export function VoipDashboardContent({ flowUid, embedded = false, prefillNumber,
                                             onClick={() => {
                                                 if (transferNumber.trim()) doTransfer({ number: transferNumber.trim() })
                                             }}
-                                            disabled={!transferNumber.trim() || isTransferring}
+                                            disabled={!transferNumber.trim() || isTransferring || transferPending}
                                         >
                                             {isTransferring ? (
                                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2361,6 +2442,11 @@ export function VoipDashboardContent({ flowUid, embedded = false, prefillNumber,
                         </ul>
                     </CardContent>
                 </Card>
+
+                <Card><CardContent className="p-4 space-y-3">
+                    <Button variant="outline" onClick={() => setShowMessages(value => !value)} aria-expanded={showMessages}>WhatsApp &amp; SMS messages</Button>
+                    {showMessages && <PhoneMessages />}
+                </CardContent></Card>
 
                 {/* Footer Notice */}
                 <p className="text-center text-[11px] text-muted-foreground/80 py-2">
